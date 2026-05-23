@@ -1,6 +1,8 @@
 from cpython.exc cimport PyErr_Occurred
 from cpython.object cimport PyObject
 
+include "_pandas_is_na.pxi"
+
 
 cdef int raise_if_errors() except -1:
     if PyErr_Occurred():

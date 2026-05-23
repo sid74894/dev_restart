@@ -4,7 +4,6 @@
 
 #include <Python.h>
 #include <pymem.h>
-#include <stdbool.h>
 #include <string.h>
 
 typedef struct {
@@ -221,38 +220,9 @@ static inline int tupleobject_cmp(PyTupleObject *a, PyTupleObject *b) {
 }
 
 // GH#57052
-// this function assumes PyErr_Occurred is checked further up the call stack
-static inline bool pandas_is_NA(PyTypeObject *t) {
-  PyObject *module = NULL;
-  PyObject *na_type = NULL;
-  static PyTypeObject *pandas_na_type = NULL;
-  bool is_na = false;
-
-  if (pandas_na_type == NULL) {
-    if ((module = PyImport_ImportModule("pandas._libs.missing")) == NULL) {
-      goto end;
-    }
-    if ((na_type = PyObject_GetAttrString(module, "NAType")) == NULL) {
-      goto end;
-    }
-    if (PyType_Check(na_type) == 0) {
-      goto end;
-    }
-    // keep a reference to NAType forever (until the interpreter exits) to
-    // ensure pandas_na_type never points to an invalid address.
-    // this is a hack and should be cleaned up, possibly by generating NAType
-    // in this header or upstream of whatever compilation unit this header gets
-    // pulled into
-    Py_INCREF(na_type);
-    pandas_na_type = (PyTypeObject *)na_type;
-  }
-
-end:
-  is_na = t == pandas_na_type;
-  Py_XDECREF(na_type);
-  Py_XDECREF(module);
-  return is_na;
-}
+// see pandas/_libs/_pandas_is_na.pxi for definition
+// extern because Cython will mangle static function names
+extern int pandas_is_NA(PyTypeObject *t);
 
 static inline int pyobject_cmp(PyObject *a, PyObject *b) {
   if (PyErr_Occurred() != NULL) {

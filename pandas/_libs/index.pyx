@@ -42,6 +42,8 @@ from pandas._libs.missing cimport (
     is_matching_na,
 )
 
+include "_pandas_is_na.pxi"
+
 from decimal import InvalidOperation
 
 # Defines shift of MultiIndex codes to avoid negative codes (missing values)
