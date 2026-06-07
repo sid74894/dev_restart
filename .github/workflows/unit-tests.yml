@@ -395,7 +395,7 @@ jobs:
       - name: Build pandas
         id: build
         env:
-          SAN_FLAGS: "-fno-sanitize-recover=all -fno-sanitize=function -fsanitize-recover=alignment,signed-integer-overflow,float-cast-overflow"
+          SAN_FLAGS: "-fno-sanitize-recover=all -fno-sanitize=function"
         run: |
           pixi run \
             --environment sanitizers \
