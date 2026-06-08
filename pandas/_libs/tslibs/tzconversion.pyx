@@ -11,6 +11,7 @@ from cpython.datetime cimport (
     tzinfo,
 )
 from cython cimport Py_ssize_t
+from libc.stdint cimport uint64_t
 
 import_datetime()
 
@@ -50,6 +51,14 @@ from pandas._libs.tslibs.timezones cimport (
 
 
 cdef const int64_t[::1] _deltas_placeholder = np.array([], dtype=np.int64)
+
+
+cdef int64_t wrap_sub(int64_t a, int64_t b) noexcept:
+    return <int64_t>(<uint64_t>a - <uint64_t>b)
+
+
+cdef int64_t wrap_add(int64_t a, int64_t b) noexcept:
+    return <int64_t>(<uint64_t>a + <uint64_t>b)
 
 
 @cython.freelist(16)
@@ -129,7 +138,7 @@ cdef class Localizer:
                 utc_val, self.tz, to_utc=False, creso=self._creso, fold=fold
             )
         elif self.use_fixed:
-            return utc_val + self.delta
+            return wrap_add(utc_val, self.delta)
         else:
             pos[0] = bisect_right_i8(self.tdata, utc_val, self.ntrans) - 1
             if fold is not NULL:
@@ -137,7 +146,7 @@ cdef class Localizer:
                     utc_val, self.trans, self.deltas, pos[0]
                 )
 
-            return utc_val + self.deltas[pos[0]]
+            return wrap_add(utc_val, self.deltas[pos[0]])
 
 
 cdef int64_t tz_localize_to_utc_single(
@@ -467,6 +476,7 @@ cdef _get_utc_bounds(
         ndarray[int64_t] result_a, result_b
         Py_ssize_t i, n = vals.size
         int64_t val, v_left, v_right
+        int64_t val_minus_ppd, val_plus_ppd
         Py_ssize_t isl, isr, pos_left, pos_right
         int64_t ppd = periods_per_day(creso)
 
@@ -483,26 +493,28 @@ cdef _get_utc_bounds(
         if val == NPY_NAT:
             continue
 
-        # TODO: be careful of overflow in val-ppd
-        isl = bisect_right_i8(tdata, val - ppd, ntrans) - 1
+        # Should BS rely on overflow wrap?
+        val_minus_ppd = wrap_sub(val, ppd)
+        isl = bisect_right_i8(tdata, val_minus_ppd, ntrans) - 1
         if isl < 0:
             isl = 0
 
-        v_left = val - deltas[isl]
+        v_left = wrap_sub(val, deltas[isl])
         pos_left = bisect_right_i8(tdata, v_left, ntrans) - 1
         # timestamp falls to the left side of the DST transition
-        if v_left + deltas[pos_left] == val:
+        if wrap_add(v_left, deltas[pos_left]) == val:
             result_a[i] = v_left
 
-        # TODO: be careful of overflow in val+ppd
-        isr = bisect_right_i8(tdata, val + ppd, ntrans) - 1
+        # Should BS rely on overflow wrap?
+        val_plus_ppd = wrap_add(val, ppd)
+        isr = bisect_right_i8(tdata, val_plus_ppd, ntrans) - 1
         if isr < 0:
             isr = 0
 
-        v_right = val - deltas[isr]
+        v_right = wrap_sub(val, deltas[isr])
         pos_right = bisect_right_i8(tdata, v_right, ntrans) - 1
         # timestamp falls to the right side of the DST transition
-        if v_right + deltas[pos_right] == val:
+        if wrap_add(v_right, deltas[pos_right]) == val:
             result_b[i] = v_right
 
     return result_a, result_b
