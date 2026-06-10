@@ -1406,10 +1406,9 @@ double precise_xstrtod_with_end(const char *str, char **endptr, char decimal,
     if (!isdigit_ascii(*q) && !(*q == decimal && isdigit_ascii(*(q + 1))))
       goto fallback;
 
-    // Find end of token (next whitespace or NUL) unless the caller already
-    // knows it. read_csv threads in the tokenizer's word length, letting us
-    // skip this scan on the hot path; fast_float stops at the first
-    // non-numeric byte regardless, so a looser end bound is harmless.
+    // Find end of token (next whitespace or NUL) unless the caller passed
+    // it; fast_float stops at the first non-numeric byte regardless, so a
+    // looser end bound is harmless.
     if (end == NULL) {
       const char *scan = p;
       while (*scan && !isspace_ascii(*scan))
@@ -1671,18 +1670,15 @@ int64_t str_to_int64(const char *p_item, int *error, char tsep) {
   }
 
   char buffer[PROCESSED_WORD_CAPACITY];
-  if (tsep != '\0') {
-    const size_t str_len = strlen(p);
-    if (memchr(p, tsep, str_len) != NULL) {
-      const int status =
-          copy_number_without_tsep(buffer, p, &number_end, str_len, tsep);
-      if (status != 0) {
-        // Word is too big, probably will cause an overflow
-        *error = ERROR_OVERFLOW;
-        return 0;
-      }
-      p = buffer;
+  if (tsep != '\0' && strchr(p, tsep) != NULL) {
+    const int status =
+        copy_number_without_tsep(buffer, p, &number_end, strlen(p), tsep);
+    if (status != 0) {
+      // Word is too big, probably will cause an overflow
+      *error = ERROR_OVERFLOW;
+      return 0;
     }
+    p = buffer;
   }
 
   char *endptr;
@@ -1738,18 +1734,15 @@ uint64_t str_to_uint64(uint_state *state, const char *p_item, int *error,
   }
 
   char buffer[PROCESSED_WORD_CAPACITY];
-  if (tsep != '\0') {
-    const size_t str_len = strlen(p);
-    if (memchr(p, tsep, str_len) != NULL) {
-      const int status =
-          copy_number_without_tsep(buffer, p, &number_end, str_len, tsep);
-      if (status != 0) {
-        // Word is too big, probably will cause an overflow
-        *error = ERROR_OVERFLOW;
-        return 0;
-      }
-      p = buffer;
+  if (tsep != '\0' && strchr(p, tsep) != NULL) {
+    const int status =
+        copy_number_without_tsep(buffer, p, &number_end, strlen(p), tsep);
+    if (status != 0) {
+      // Word is too big, probably will cause an overflow
+      *error = ERROR_OVERFLOW;
+      return 0;
     }
+    p = buffer;
   }
 
   char *endptr;

@@ -244,6 +244,12 @@ cdef extern from "pandas/parser/tokenizer.h":
     void COLITER_NEXT(coliter_t, const char *) nogil
     void COLITER_NEXT_WITH_IDX(coliter_t, const char *, int64_t) nogil
 
+    # Linked directly from tokenizer.c, not exported via the pd_parser capsule
+    double precise_xstrtod_with_end(const char *p, char **q, char decimal,
+                                    char sci, char tsep, int skip_trailing,
+                                    int *error, int *maybe_int,
+                                    const char *end) nogil
+
 cdef extern from "pandas/parser/pd_parser.h":
     void *new_rd_source(object obj) except NULL
 
@@ -286,10 +292,6 @@ cdef extern from "pandas/parser/pd_parser.h":
     double precise_xstrtod(const char *p, char **q, char decimal,
                            char sci, char tsep, int skip_trailing,
                            int *error, int *maybe_int) nogil
-    double precise_xstrtod_with_end(const char *p, char **q, char decimal,
-                                    char sci, char tsep, int skip_trailing,
-                                    int *error, int *maybe_int,
-                                    const char *end) nogil
 
     int to_boolean(const char *item, uint8_t *val) nogil
 
@@ -1475,9 +1477,8 @@ def _maybe_upcast(
 
 cdef inline int64_t _token_len(parser_t *parser, int64_t token_idx) noexcept nogil:
     # Length of the token at ``token_idx`` (excluding its trailing NUL),
-    # derived from adjacent word_starts entries so we avoid a strlen scan.
-    # token_idx == -1 signals a missing field (word == ""); for the last
-    # parsed token we fall through to stream_len.
+    # derived from adjacent word_starts entries to avoid a strlen scan;
+    # token_idx == -1 signals a missing field.
     if token_idx < 0:
         return 0
     elif <uint64_t>(token_idx + 1) < parser.words_len:
@@ -1533,9 +1534,9 @@ cdef _string_box_utf8(parser_t *parser, int64_t col,
             # this increments the refcount, but need to test
             pyval = <object>table.vals[k]
         else:
-            # Derive word length from adjacent word_starts entries; this keeps
-            # hit-heavy columns off any extra-cacheline read on the fast path,
-            # and avoids paying for a parallel word_lens array during parse.
+            # Unlike strlen, _token_len counts past any embedded NUL, while
+            # the cache above is keyed on the NUL-terminated C string, so
+            # fields differing only after an embedded NUL share one value.
             word_len = _token_len(parser, token_idx)
             pyval = PyUnicode_Decode(word, word_len, "utf-8", encoding_errors)
 
