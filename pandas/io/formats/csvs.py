@@ -31,6 +31,10 @@ from pandas.core.dtypes.generic import (
 )
 from pandas.core.dtypes.missing import notna
 
+from pandas.core.arrays import (
+    DatetimeArray,
+    TimedeltaArray,
+)
 from pandas.core.indexes.api import Index
 
 from pandas.io.common import get_handle
@@ -307,14 +311,86 @@ class CSVFormatter:
     def _save_body(self) -> None:
         nrows = len(self.data_index)
         chunks = (nrows // self.chunksize) + 1
+
+        # GH#55481: pre-format datetimelike columns and index using the full
+        # data so that _is_dates_only is determined once, giving consistent
+        # formatting across chunks. With a single chunk the per-chunk
+        # formatting already sees the full data, so skip the extra pass.
+        formatted_cols = None
+        formatted_index = None
+        if nrows > self.chunksize:
+            formatted_cols = self._preformat_datetimelike_columns()
+            formatted_index = self._preformat_index()
+
         for i in range(chunks):
             start_i = i * self.chunksize
             end_i = min(start_i + self.chunksize, nrows)
             if start_i >= end_i:
                 break
-            self._save_chunk(start_i, end_i)
+            self._save_chunk(start_i, end_i, formatted_cols, formatted_index)
 
-    def _save_chunk(self, start_i: int, end_i: int) -> None:
+    def _preformat_index(self) -> npt.NDArray[np.object_] | None:
+        """Pre-format the index using the full data for consistency.
+
+        For DatetimeIndex/TimedeltaIndex, formatting depends on
+        _is_dates_only which must be determined from the full index,
+        not per-chunk slices.
+
+        Returns the fully formatted index array, or None if
+        no pre-formatting is needed.
+        """
+        if self.nlevels == 0 or self.date_format is not None:
+            return None
+
+        idx_values = self.data_index._values
+        if (
+            isinstance(idx_values, (DatetimeArray, TimedeltaArray))
+            # if the full index is dates-only, so is every chunk of it,
+            #  so per-chunk formatting is already consistent
+            and not idx_values._is_dates_only
+        ):
+            return self.data_index._get_values_for_csv(**self._number_format)
+
+        return None
+
+    def _preformat_datetimelike_columns(
+        self,
+    ) -> dict[int, npt.NDArray[np.object_]] | None:
+        """Pre-format datetime/timedelta columns using the full column data.
+
+        Formatting of these columns depends on _is_dates_only, which must be
+        determined from the full column rather than per-chunk slices. We format
+        each such column once here and slice the result per chunk in
+        _save_chunk.
+
+        Returns a dict mapping column index to the fully formatted column, or
+        None if no pre-formatting is needed.
+        """
+        if self.date_format is not None:
+            # A format was specified, so formatting does not depend on the data.
+            return None
+
+        formatted: dict[int, npt.NDArray[np.object_]] = {}
+        for col_idx, arr in enumerate(self.obj._iter_column_arrays()):
+            if (
+                isinstance(arr, (DatetimeArray, TimedeltaArray))
+                # if the full column is dates-only, so is every chunk of it,
+                #  so per-chunk formatting is already consistent
+                and not arr._is_dates_only
+            ):
+                formatted[col_idx] = arr._format_native_types(
+                    na_rep=self.na_rep, date_format=self.date_format
+                )
+
+        return formatted or None
+
+    def _save_chunk(
+        self,
+        start_i: int,
+        end_i: int,
+        formatted_cols: dict[int, npt.NDArray[np.object_]] | None,
+        formatted_index: npt.NDArray[np.object_] | None,
+    ) -> None:
         # create the data for a chunk
         slicer = slice(start_i, end_i)
         df = self.obj.iloc[slicer]
@@ -322,11 +398,22 @@ class CSVFormatter:
         res = df._get_values_for_csv(**self._number_format)
         data = list(res._iter_column_arrays())
 
+        # GH#55481: overwrite datetimelike columns with the values pre-formatted
+        # from the full column so the formatting is consistent across chunks.
+        if formatted_cols is not None:
+            for col_idx, formatted in formatted_cols.items():
+                data[col_idx] = formatted[start_i:end_i]
+
         ix = (
-            self.data_index[slicer]._get_values_for_csv(**self._number_format)
-            if self.nlevels != 0
-            else np.empty(end_i - start_i)
+            formatted_index[start_i:end_i]
+            if formatted_index is not None
+            else (
+                self.data_index[slicer]._get_values_for_csv(**self._number_format)
+                if self.nlevels != 0
+                else np.empty(end_i - start_i)
+            )
         )
+
         libwriters.write_csv_rows(
             data,
             ix,

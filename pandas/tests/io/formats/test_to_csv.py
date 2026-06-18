@@ -882,6 +882,98 @@ def test_callable_float_format_compatibility():
     assert result == expected
 
 
+def test_to_csv_chunksize_datetime_column():
+    # GH#55481
+    dti = pd.date_range("2016-01-01", periods=3, freq="D")
+    df = DataFrame({"A": dti})
+    df.iloc[-1, -1] += pd.Timedelta(minutes=1)
+
+    result = df.to_csv(chunksize=1)
+    expected_rows = [
+        ",A",
+        "0,2016-01-01 00:00:00",
+        "1,2016-01-02 00:00:00",
+        "2,2016-01-03 00:01:00",
+    ]
+    expected = tm.convert_rows_list_to_csv_str(expected_rows)
+    assert result == expected
+
+
+def test_to_csv_chunksize_datetime_column_dates_only():
+    # GH#55481 - dates-only columns should still use compact format
+    dti = pd.date_range("2016-01-01", periods=3, freq="D")
+    df = DataFrame({"A": dti})
+
+    result = df.to_csv(chunksize=1)
+    expected_rows = [",A", "0,2016-01-01", "1,2016-01-02", "2,2016-01-03"]
+    expected = tm.convert_rows_list_to_csv_str(expected_rows)
+    assert result == expected
+
+
+def test_to_csv_chunksize_timedelta_column():
+    # GH#55481
+    tdi = pd.timedelta_range("1D", periods=3, freq="D")
+    df = DataFrame({"A": tdi})
+    df.iloc[-1, -1] += pd.Timedelta(minutes=1)
+
+    result = df.to_csv(chunksize=1)
+    expected_rows = [
+        ",A",
+        "0,1 days 00:00:00",
+        "1,2 days 00:00:00",
+        "2,3 days 00:01:00",
+    ]
+    expected = tm.convert_rows_list_to_csv_str(expected_rows)
+    assert result == expected
+
+
+def test_to_csv_chunksize_datetime_index():
+    # GH#55481 - DatetimeIndex should also be consistent across chunks
+    dti = pd.date_range("2016-01-01", periods=3, freq="D")
+    df = DataFrame({"A": [1, 2, 3]}, index=dti)
+    df.index = df.index.insert(2, dti[-1] + pd.Timedelta(minutes=1)).delete(3)
+
+    result = df.to_csv(chunksize=1)
+    expected_rows = [
+        ",A",
+        "2016-01-01 00:00:00,1",
+        "2016-01-02 00:00:00,2",
+        "2016-01-03 00:01:00,3",
+    ]
+    expected = tm.convert_rows_list_to_csv_str(expected_rows)
+    assert result == expected
+
+
+def test_to_csv_chunksize_multiple_datetime_columns():
+    # GH#55481 - each column should be formatted based on its own data
+    dti_a = pd.date_range("2016-01-01", periods=3, freq="D")
+    dti_b = pd.date_range("2020-06-01", periods=3, freq="D")
+    df = DataFrame({"A": dti_a, "B": dti_b})
+    df.iloc[-1, 0] += pd.Timedelta(minutes=1)  # A is not dates-only
+    # B stays dates-only
+
+    result = df.to_csv(chunksize=1)
+    expected_rows = [
+        ",A,B",
+        "0,2016-01-01 00:00:00,2020-06-01",
+        "1,2016-01-02 00:00:00,2020-06-02",
+        "2,2016-01-03 00:01:00,2020-06-03",
+    ]
+    expected = tm.convert_rows_list_to_csv_str(expected_rows)
+    assert result == expected
+
+
+def test_to_csv_chunksize_matches_no_chunksize():
+    # GH#55481 - output should be the same regardless of chunksize
+    dti = pd.date_range("2016-01-01", periods=3, freq="D")
+    df = DataFrame({"A": dti})
+    df.iloc[-1, -1] += pd.Timedelta(minutes=1)
+
+    result_chunked = df.to_csv(chunksize=1)
+    result_default = df.to_csv()
+    assert result_chunked == result_default
+
+
 def test_no_float_format():
     df = DataFrame({"A": [1.23, 4.56]})
     result = df.to_csv(float_format=None, lineterminator="\n")
@@ -949,3 +1041,50 @@ def test_new_style_with_template():
     result = df.to_csv(float_format="Value: {:,.2f}", lineterminator="\n")
     expected = ',A\n0,"Value: 1,234.57"\n'
     assert result == expected
+
+
+@pytest.mark.parametrize("chunksize", [1, 2, 3, 5])
+@pytest.mark.parametrize(
+    "data",
+    [
+        pd.date_range("2016-01-01", periods=5, freq="D"),
+        pd.date_range("2016-01-01 01:00", periods=5, freq="D"),
+        pd.timedelta_range("1 day", periods=5, freq="D"),
+        pd.timedelta_range("1 hour", periods=5, freq="h"),
+        pd.date_range("2016-01-01", periods=5, freq="D", tz="US/Eastern"),
+        pd.DatetimeIndex(
+            ["2016-01-01", "NaT", "2016-01-03 01:00", "2016-01-04", "2016-01-05"]
+        ),
+        pd.TimedeltaIndex(["1 days", "NaT", "3 days 01:00:00", "4 days", "5 days"]),
+    ],
+    ids=[
+        "dates_only",
+        "with_time",
+        "td_days",
+        "td_time",
+        "tz_aware",
+        "dt_nat",
+        "td_nat",
+    ],
+)
+def test_to_csv_chunksize_consistent_datetimelike(data, chunksize):
+    # GH#55481 - chunked output must match unchunked output, for both the
+    # column and the index paths, regardless of where chunk boundaries fall.
+    df = DataFrame({"A": data}, index=data)
+    assert df.to_csv(chunksize=chunksize) == df.to_csv()
+
+
+@pytest.mark.parametrize("chunksize", [1, 2, 3])
+def test_to_csv_chunksize_mixed_dtypes(chunksize):
+    # GH#55481 - non-datetimelike columns are unaffected and datetimelike
+    # columns stay consistent when mixed with other dtypes.
+    df = DataFrame(
+        {
+            "dt": pd.date_range("2016-01-01", periods=4, freq="D"),
+            "flt": [1.5, 2.5, 3.5, 4.5],
+            "str": ["a", "b", "c", "d"],
+            "td": pd.timedelta_range("1 hour", periods=4, freq="h"),
+        }
+    )
+    df.iloc[-1, 0] += pd.Timedelta(minutes=1)  # "dt" column is not dates-only
+    assert df.to_csv(chunksize=chunksize) == df.to_csv()
