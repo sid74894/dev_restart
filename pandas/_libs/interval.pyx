@@ -41,6 +41,8 @@ from pandas._libs.tslibs.util cimport (
     is_integer_object,
 )
 
+include "_pandas_is_na.pxi"
+
 VALID_CLOSED = frozenset(["left", "right", "both", "neither"])
 
 

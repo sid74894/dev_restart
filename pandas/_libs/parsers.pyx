@@ -93,6 +93,8 @@ from pandas._libs.khash cimport (
     khiter_t,
 )
 
+include "_pandas_is_na.pxi"
+
 from pandas.errors import (
     EmptyDataError,
     ParserError,

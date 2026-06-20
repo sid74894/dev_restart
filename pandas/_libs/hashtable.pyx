@@ -36,6 +36,8 @@ from pandas._libs.missing cimport (
     is_matching_na,
 )
 
+include "_pandas_is_na.pxi"
+
 
 def get_hashtable_trace_domain():
     return KHASH_TRACE_DOMAIN

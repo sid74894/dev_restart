@@ -18,6 +18,8 @@ from pandas._libs.dtypes cimport (
     numeric_t,
 )
 
+include "_pandas_is_na.pxi"
+
 
 @cython.wraparound(False)
 @cython.boundscheck(False)

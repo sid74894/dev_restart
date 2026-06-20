@@ -57,6 +57,8 @@ from pandas._libs.missing cimport (
 )
 from pandas._libs.util cimport get_nat
 
+include "_pandas_is_na.pxi"
+
 cdef:
     float64_t FP_ERR = 1e-13
     float64_t NaN = <float64_t>np.nan
