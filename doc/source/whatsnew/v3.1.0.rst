@@ -274,6 +274,7 @@ Timedelta
 Timezones
 ^^^^^^^^^
 - Bug in :class:`DatetimeIndex` addition with a :class:`DateOffset` that has only timedelta components (e.g. ``DateOffset(hours=-2)``) raising ``ValueError`` near DST transitions, while scalar :class:`Timestamp` addition worked correctly (:issue:`28610`)
+- Bug in :meth:`DataFrame.describe` where tz-aware datetime columns were excluded from the default (``include=None``) output while tz-naive datetime columns were included (:issue:`59888`)
 - Bug in :meth:`Timestamp.to_julian_date` and :meth:`DatetimeIndex.to_julian_date` returning the Julian date of the local wall clock for timezone-aware inputs instead of the underlying UTC instant (:issue:`54763`)
 -
 
@@ -418,6 +419,10 @@ Reshaping
 ^^^^^^^^^
 - Bug in :func:`merge` where merging on a :class:`MultiIndex` containing ``NaN`` values mapped ``NaN`` keys to the last level value instead of ``NaN`` (:issue:`64492`)
 - Bug in :meth:`DataFrame.pivot_table` with ``margins=True`` raising ``TypeError`` when ``values`` has an :class:`ExtensionDtype` that cannot hold ``NA`` (e.g. :class:`IntervalDtype` with an integer subtype) and no ``columns`` were specified (:issue:`55484`)
+- Bug in :meth:`DataFrame.select_dtypes` where ``"Int64"`` and :class:`Int64Dtype` also matched numpy ``int64`` columns (and analogously for other nullable integer and floating dtypes) (:issue:`40234`)
+- Bug in :meth:`DataFrame.select_dtypes` where kind-name strings such as ``"int64"``, ``"float64"``, or ``"datetime"`` matched only numpy storage; they now match the corresponding masked, Arrow, and tz-aware extension columns as well (:issue:`40234`, :issue:`59888`)
+- Bug in :meth:`DataFrame.select_dtypes` where passing a parameterized :class:`ExtensionDtype` subclass (e.g. :class:`ArrowDtype`, :class:`DatetimeTZDtype`) emitted a spurious ``UserWarning`` about instantiating the dtype without arguments; passing such a class is now supported as a "kind" request matching any instance of that class
+- Bug in :meth:`DataFrame.select_dtypes` where the string form of an Arrow dtype (e.g. ``"timestamp[ns][pyarrow]"``) failed to match columns of that dtype, and where a numpy dtype string (e.g. ``"datetime64[ns]"``) silently matched Arrow-backed columns (:issue:`59888`)
 - Bug in :meth:`Index.union` where the result could be unsorted when both inputs were monotonic increasing but disjoint, when ``sort`` was not ``False`` (:issue:`54646`)
 - Fixed bug in :meth:`Series.sort_values` where ``ignore_index=True`` had no effect on an already-sorted Series (:issue:`65833`)
 - In :func:`pivot_table`, when ``values`` is empty, the aggregation will be computed on a Series of all NA values (:issue:`46475`)
