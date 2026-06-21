@@ -16451,7 +16451,9 @@ class DataFrame(NDFrame, OpsMixin):
             Include only float, int, boolean columns.
 
         **kwargs
-            Additional keyword arguments to be passed to the function.
+            Additional keyword arguments are accepted for compatibility with
+            ``numpy.min``.
+            These arguments are only accepted when they use their default values.
 
         Returns
         -------
@@ -16558,7 +16560,9 @@ class DataFrame(NDFrame, OpsMixin):
             Include only float, int, boolean columns.
 
         **kwargs
-            Additional keyword arguments to be passed to the function.
+            Additional keyword arguments are accepted for compatibility with
+            ``numpy.max``.
+            These arguments are only accepted when they use their default values.
 
         Returns
         -------
@@ -16639,7 +16643,9 @@ class DataFrame(NDFrame, OpsMixin):
             The required number of valid values to perform the operation. If fewer than
             ``min_count`` non-NA values are present the result will be NA.
         **kwargs
-            Additional keyword arguments to be passed to the function.
+            Additional keyword arguments are accepted for compatibility with
+            ``numpy.sum``.
+            These arguments are only accepted when they use their default values.
 
         Returns
         -------
@@ -16744,7 +16750,9 @@ class DataFrame(NDFrame, OpsMixin):
             The required number of valid values to perform the operation. If fewer than
             ``min_count`` non-NA values are present the result will be NA.
         **kwargs
-            Additional keyword arguments to be passed to the function.
+            Additional keyword arguments are accepted for compatibility with
+            ``numpy.prod``.
+            These arguments are only accepted when they use their default values.
 
         Returns
         -------
@@ -16836,18 +16844,21 @@ class DataFrame(NDFrame, OpsMixin):
         **kwargs,
     ) -> Series | Any:
         """
-        Return the mean of the values over the requested axis.
+        Return the mean of the values.
 
         This computes the arithmetic mean of the values in each column
         (or row when ``axis=1``), skipping missing values by default.
 
         Parameters
         ----------
-        axis : {index (0), columns (1)}, default 0
+        axis : {0 or 'index', 1 or 'columns'}, default 0
             Axis for the function to be applied on.
-            For `Series` this parameter is unused and defaults to 0.
 
-            For DataFrames, specifying ``axis=None`` will apply the aggregation
+            For ``axis=0`` or ``axis='index'``, apply the function to each
+            column. For ``axis=1`` or ``axis='columns'``, apply the function to
+            each row.
+
+            Specifying ``axis=None`` will apply the aggregation
             across both axes.
 
             .. versionadded:: 2.0.0
@@ -16858,7 +16869,9 @@ class DataFrame(NDFrame, OpsMixin):
             Include only float, int, boolean columns.
 
         **kwargs
-            Additional keyword arguments to be passed to the function.
+            Additional keyword arguments are accepted for compatibility with
+            ``numpy.mean``.
+            These arguments are only accepted when they use their default values.
 
         Returns
         -------
@@ -16867,11 +16880,6 @@ class DataFrame(NDFrame, OpsMixin):
 
         See Also
         --------
-        Series.sum : Return the sum.
-        Series.min : Return the minimum.
-        Series.max : Return the maximum.
-        Series.idxmin : Return the index of the minimum.
-        Series.idxmax : Return the index of the maximum.
         DataFrame.sum : Return the sum over the requested axis.
         DataFrame.min : Return the minimum over the requested axis.
         DataFrame.max : Return the maximum over the requested axis.
@@ -16982,7 +16990,9 @@ class DataFrame(NDFrame, OpsMixin):
             Include only float, int, boolean columns.
 
         **kwargs
-            Additional keyword arguments to be passed to the function.
+            Additional keyword arguments are accepted for compatibility with
+            ``numpy.median``.
+            These arguments are only accepted when they use their default values.
 
         Returns
         -------
@@ -17352,7 +17362,9 @@ class DataFrame(NDFrame, OpsMixin):
         numeric_only : bool, default False
             Include only float, int, boolean columns. Not implemented for Series.
         **kwargs : dict
-            Additional keyword arguments to be passed to the function.
+            Additional keyword arguments are accepted for compatibility with
+            ``numpy.std``.
+            These arguments are only accepted when they use their default values.
 
         Returns
         -------
