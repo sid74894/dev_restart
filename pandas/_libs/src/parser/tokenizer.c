@@ -1134,10 +1134,14 @@ int parser_consume_rows(parser_t *self, uint64_t nrows) {
       self->line_start[nrows - 1] + self->line_fields[nrows - 1];
 
   /* if word_deletions == 0 (i.e. this case) then char_count must
-   * be 0 too, as no data needs to be skipped */
+   * be 0 too, as no data needs to be skipped.
+   * Otherwise char_count is the start of the first surviving word, which
+   * equals the end (past the trailing '\0') of the last deleted word; when
+   * every word is being deleted we fall through to stream_len. */
   const uint64_t char_count =
-      word_deletions >= 1 ? (self->word_starts[word_deletions - 1] +
-                             strlen(self->words[word_deletions - 1]) + 1)
+      word_deletions >= 1 ? ((uint64_t)word_deletions < self->words_len
+                                 ? (uint64_t)self->word_starts[word_deletions]
+                                 : self->stream_len)
                           : 0;
 
   /* move stream, only if something to move */
@@ -1383,9 +1387,9 @@ int to_boolean(const char *item, uint8_t *val) {
 int fast_float_strtod(const char *start, const char *end, double *value,
                       const char **endptr, char decimal);
 
-double precise_xstrtod(const char *str, char **endptr, char decimal, char sci,
-                       char tsep, int skip_trailing, int *error,
-                       int *maybe_int) {
+double precise_xstrtod_with_end(const char *str, char **endptr, char decimal,
+                                char sci, char tsep, int skip_trailing,
+                                int *error, int *maybe_int, const char *end) {
   // Use fast_float for standard format (no tsep, sci='e'/'E').
   // fast_float provides IEEE 754 correctly-rounded parsing.
   if (tsep == '\0' && (sci == 'e' || sci == 'E')) {
@@ -1402,10 +1406,15 @@ double precise_xstrtod(const char *str, char **endptr, char decimal, char sci,
     if (!isdigit_ascii(*q) && !(*q == decimal && isdigit_ascii(*(q + 1))))
       goto fallback;
 
-    // Find end of token (next whitespace or NUL).
-    const char *end = p;
-    while (*end && !isspace_ascii(*end))
-      end++;
+    // Find end of token (next whitespace or NUL) unless the caller passed
+    // it; fast_float stops at the first non-numeric byte regardless, so a
+    // looser end bound is harmless.
+    if (end == NULL) {
+      const char *scan = p;
+      while (*scan && !isspace_ascii(*scan))
+        scan++;
+      end = scan;
+    }
 
     double value;
     const char *parsed_end;
@@ -1590,6 +1599,13 @@ fallback:
   return number;
 }
 
+double precise_xstrtod(const char *str, char **endptr, char decimal, char sci,
+                       char tsep, int skip_trailing, int *error,
+                       int *maybe_int) {
+  return precise_xstrtod_with_end(str, endptr, decimal, sci, tsep,
+                                  skip_trailing, error, maybe_int, NULL);
+}
+
 // End of xstrtod code
 // ---------------------------------------------------------------------------
 
@@ -1654,10 +1670,9 @@ int64_t str_to_int64(const char *p_item, int *error, char tsep) {
   }
 
   char buffer[PROCESSED_WORD_CAPACITY];
-  const size_t str_len = strlen(p);
-  if (tsep != '\0' && memchr(p, tsep, str_len) != NULL) {
+  if (tsep != '\0' && strchr(p, tsep) != NULL) {
     const int status =
-        copy_number_without_tsep(buffer, p, &number_end, str_len, tsep);
+        copy_number_without_tsep(buffer, p, &number_end, strlen(p), tsep);
     if (status != 0) {
       // Word is too big, probably will cause an overflow
       *error = ERROR_OVERFLOW;
@@ -1719,10 +1734,9 @@ uint64_t str_to_uint64(uint_state *state, const char *p_item, int *error,
   }
 
   char buffer[PROCESSED_WORD_CAPACITY];
-  const size_t str_len = strlen(p);
-  if (tsep != '\0' && memchr(p, tsep, str_len) != NULL) {
+  if (tsep != '\0' && strchr(p, tsep) != NULL) {
     const int status =
-        copy_number_without_tsep(buffer, p, &number_end, str_len, tsep);
+        copy_number_without_tsep(buffer, p, &number_end, strlen(p), tsep);
     if (status != 0) {
       // Word is too big, probably will cause an overflow
       *error = ERROR_OVERFLOW;
