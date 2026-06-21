@@ -10,6 +10,7 @@ from pandas import (
     Series,
 )
 import pandas._testing as tm
+from pandas.core.indexes.frozen import FrozenList
 
 
 def test_equals(idx):
@@ -282,3 +283,18 @@ def test_equals_ea_int_regular_int():
     mi2 = MultiIndex.from_arrays([[1, 2], [3, 4]])
     assert not mi1.equals(mi2)
     assert not mi2.equals(mi1)
+
+
+def test_multiindex_equals_different_bit_widths():
+    # GH 65700
+    mi1 = MultiIndex.from_arrays([[1, 2], [3, 4]])
+
+    # Create the second index normally first
+    mi2 = MultiIndex.from_arrays([[1, 2], [3, 4]])
+
+    # Hack the internal _codes to force them to be int32,
+    # bypassing the constructor's automatic downcasting to int8
+    codes2 = [np.array([0, 1], dtype=np.int32), np.array([0, 1], dtype=np.int32)]
+    mi2._codes = FrozenList(codes2)
+
+    assert mi1.equals(mi2)
